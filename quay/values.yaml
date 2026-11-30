@@ -1,5 +1,7 @@
 subscription:
-  channel: stable-3.15
+  # Red Hat Quay 5. The v4.22 snapshot does not publish this channel;
+  # app-of-apps points the Subscription at the live redhat-operators catalog.
+  channel: stable-5
   installPlanApproval: Automatic
   name: quay-operator
   source: redhat-operators
