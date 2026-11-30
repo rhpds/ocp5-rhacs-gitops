@@ -21,6 +21,7 @@ metadata:
     variant: community-redis
 spec:
   replicas: 1
+  progressDeadlineSeconds: 1800
   selector:
     matchLabels:
       app: message-broker
@@ -74,6 +75,7 @@ metadata:
     app: edge-server
 spec:
   replicas: 1
+  progressDeadlineSeconds: 1800
   selector:
     matchLabels:
       app: edge-server
@@ -134,6 +136,7 @@ metadata:
     variant: vulnerable
 spec:
   replicas: 1
+  progressDeadlineSeconds: 1800
   selector:
     matchLabels:
       app: socketio-server

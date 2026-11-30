@@ -108,6 +108,7 @@ spec:
               REGISTRY=""
               for _ in $(seq 1 60); do
                 for candidate in \
+                  "registry-quay-app.${QUAY_NS}.svc:8080" \
                   "registry-quay-app.${QUAY_NS}.svc:80" \
                   "registry-quay.${QUAY_NS}.svc:8080" \
                   "registry-quay.${QUAY_NS}.svc"; do

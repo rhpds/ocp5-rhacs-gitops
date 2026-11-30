@@ -69,6 +69,8 @@ metadata:
   namespace: payment-gateway-1
   annotations:
     argocd.argoproj.io/sync-wave: "5"
+    # A failed Job spec is immutable. Replace lets the next sync recreate it.
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   backoffLimit: 6
   activeDeadlineSeconds: 600
@@ -78,7 +80,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: audit-exec
-          image: registry.redhat.io/openshift4/ose-cli:latest
+          image: registry.redhat.io/openshift4/ose-cli-rhel9:latest
           command: ["/bin/bash", "-ec"]
           args:
             - |

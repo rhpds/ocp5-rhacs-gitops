@@ -299,6 +299,12 @@ class ConvergenceTests(unittest.TestCase):
         self.assertEqual(images["metadata"]["annotations"]["argocd.argoproj.io/sync-options"],
                          "Force=true,Replace=true")
         self.assertGreaterEqual(images["spec"]["activeDeadlineSeconds"], 2400)
+        image_script = images["spec"]["template"]["spec"]["containers"][0]["args"][0]
+        self.assertLess(
+            image_script.index("registry-quay-app.${QUAY_NS}.svc:8080"),
+            image_script.index("registry-quay-app.${QUAY_NS}.svc:80"),
+        )
+        subprocess.run(["bash", "-n"], input=image_script, text=True, check=True)
 
 
     def test_keycloak_login_uses_roadshow_background(self):
