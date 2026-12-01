@@ -109,7 +109,14 @@ class ConvergenceTests(unittest.TestCase):
         config = quay["stringData"]["config.yaml"]
         self.assertIn("AUTHENTICATION_TYPE: OIDC", config)
         self.assertIn("FEATURE_DIRECT_LOGIN: true", config)
+        self.assertIn("FEATURE_USER_CREATION: true", config)
+        self.assertNotIn("FEATURE_USER_CREATION: false", config)
         self.assertIn("https://sso.apps.example.com/realms/keycloak", config)
+        sso = next(d for d in render("platform-sso") if d["kind"] == "Job")
+        sso_script = sso["spec"]["template"]["spec"]["containers"][0]["args"][0]
+        self.assertIn('ensure_user("admin", "admin@example.com", "Registry")', sso_script)
+        self.assertIn('if client_id == "quay":', sso_script)
+        self.assertIn('client["directAccessGrantsEnabled"] = True', sso_script)
 
     def test_keycloak_bootstrap_uses_bounded_internal_admin_requests(self):
         job = next(d for d in render("openshift-mcp-server") if d["kind"] == "Job")
@@ -294,6 +301,9 @@ class ConvergenceTests(unittest.TestCase):
         self.assertGreaterEqual(len(curl_lines), 2)
         for line in curl_lines:
             self.assertIn("--connect-timeout 5 --max-time 30", line)
+        self.assertIn("non-database", init_script)
+        self.assertIn("Waiting for Keycloak registry login", init_script)
+        self.assertNotIn('[ "${HTTP_CODE}" = "400" ] || [ "${HTTP_CODE}" = "409" ]', init_script)
         subprocess.run(["bash", "-n"], input=init_script, text=True, check=True)
         images = next(d for d in quay if d["kind"] == "Job" and d["metadata"]["name"] == "workshop-images")
         self.assertEqual(images["metadata"]["annotations"]["argocd.argoproj.io/sync-options"],

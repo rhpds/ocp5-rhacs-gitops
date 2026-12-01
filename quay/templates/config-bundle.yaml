@@ -13,7 +13,13 @@ stringData:
     BROWSER_API_CALLS_XHR_ONLY: false
     SUPER_USERS:
       - {{ .Values.adminUsername }}
+{{- if and .Values.clusterSubdomain .Values.adminPassword }}
+    # The first Keycloak login creates the Quay user. Creation off rejects
+    # that login, including registry basic auth for the workshop images.
+    FEATURE_USER_CREATION: true
+{{- else }}
     FEATURE_USER_CREATION: false
+{{- end }}
     FEATURE_ANONYMOUS_ACCESS: false
 {{- if and .Values.clusterSubdomain .Values.adminPassword }}
     AUTHENTICATION_TYPE: OIDC
@@ -31,6 +37,8 @@ stringData:
         - email
       PREFERRED_USERNAME_CLAIM_NAME: preferred_username
       VERIFIED_EMAIL_CLAIM_NAME: email
+    # Shows the username form in the UI. Registry login uses the Keycloak
+    # password grant on the quay client, not this database form.
     FEATURE_DIRECT_LOGIN: true
     SERVER_HOSTNAME: registry-quay-quay.{{ .Values.clusterSubdomain }}
     PREFERRED_URL_SCHEME: https

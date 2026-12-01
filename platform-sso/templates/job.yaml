@@ -182,7 +182,7 @@ spec:
                       "publicClient": public,
                       "protocol": "openid-connect",
                       "standardFlowEnabled": True,
-                      "directAccessGrantsEnabled": public,
+                      "directAccessGrantsEnabled": public or client_id == "quay",
                       "serviceAccountsEnabled": not public and client_id == "cli",
                       "fullScopeAllowed": True,
                       "redirectUris": redirects,
@@ -208,6 +208,8 @@ spec:
                       client["attributes"] = attrs
                   if client_id == "cli":
                       client["serviceAccountsEnabled"] = True
+                      client["directAccessGrantsEnabled"] = True
+                  if client_id == "quay":
                       client["directAccessGrantsEnabled"] = True
                   kc("PUT", "/admin/realms/%s/clients/%s" % (realm, client["id"]), client)
                   print("client", client_id)
@@ -242,6 +244,7 @@ spec:
               student_email = "student@workshop.local"
               tpa = ensure_user("tpa-user", "tpa-user@workshop.local", "TPA")
               student = ensure_user("student", student_email, "Student")
+              ensure_user("admin", "admin@example.com", "Registry")
               chicken = [ensure_realm_role(name) for name in ("chicken-user", "chicken-manager", "chicken-admin")]
               assign_realm_roles(tpa["id"], chicken)
               doc_scopes = [ensure_scope(name) for name in ("read:document", "create:document", "delete:document")]

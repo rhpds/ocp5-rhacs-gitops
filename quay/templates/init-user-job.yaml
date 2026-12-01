@@ -83,17 +83,43 @@ spec:
                 -X POST "${QUAY_HOST}/api/v1/user/initialize" \
                 -H "Content-Type: application/json" \
                 -d "${PAYLOAD}")
-              echo "Initialize HTTP ${HTTP_CODE}"
-              cat /tmp/quay-init.json || true
-              echo
+              INIT_MSG=$(python3 -c 'import json; print(json.load(open("/tmp/quay-init.json")).get("message",""))' 2>/dev/null || true)
+              echo "Initialize HTTP ${HTTP_CODE} ${INIT_MSG}"
               if [ "${HTTP_CODE}" = "200" ] || [ "${HTTP_CODE}" = "201" ]; then
                 echo "Quay admin user created"
                 exit 0
               fi
-              if [ "${HTTP_CODE}" = "400" ] || [ "${HTTP_CODE}" = "409" ]; then
+              if [ "${HTTP_CODE}" = "409" ] || { [ "${HTTP_CODE}" = "400" ] && [[ "${INIT_MSG}" != *"non-database"* ]]; }; then
                 echo "Quay admin user already exists"
                 exit 0
               fi
-              echo "Failed to initialize Quay admin user"
+              if [[ "${INIT_MSG}" != *"non-database"* ]]; then
+                echo "Failed to initialize Quay admin user"
+                exit 1
+              fi
+
+              # OIDC refuses /api/v1/user/initialize. Registry basic auth creates
+              # the Quay user through the Keycloak password grant instead.
+              echo "Quay is using OIDC. Waiting for Keycloak registry login."
+              registry_login() {
+                local headers realm service code
+                headers="$(curl --connect-timeout 5 --max-time 30 -sI "${1}/v2/" || true)"
+                realm="$(printf '%s\n' "${headers}" | tr -d '\r' | awk 'BEGIN{IGNORECASE=1} /www-authenticate:/ { if (match($0, /realm="[^"]+"/)) { print substr($0, RSTART+7, RLENGTH-8); exit } }')"
+                service="$(printf '%s\n' "${headers}" | tr -d '\r' | awk 'BEGIN{IGNORECASE=1} /www-authenticate:/ { if (match($0, /service="[^"]+"/)) { print substr($0, RSTART+9, RLENGTH-10); exit } }')"
+                if [ -z "${realm}" ]; then
+                  return 1
+                fi
+                code="$(curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' -u "${QUAY_USERNAME}:${QUAY_PASSWORD}" "${realm}?service=${service}" || true)"
+                [ "${code}" = "200" ]
+              }
+              for i in $(seq 1 180); do
+                if registry_login "${QUAY_HOST}"; then
+                  echo "Registry login succeeded"
+                  exit 0
+                fi
+                echo "Attempt ${i}/180: registry login is not ready"
+                sleep 10
+              done
+              echo "Registry login never succeeded"
               exit 1
 {{- end }}
