@@ -19,11 +19,8 @@ spec:
     targetRevision: {{ .Values.gitops.targetRevision }}
     helm:
       valuesObject:
-        # Quay 5.0 is channel stable-5.0 on the live catalog. The v4.22
-        # snapshot (2026-08-03) does not publish it. stable-5 is not a channel.
         subscription:
-          source: redhat-operators
-          channel: stable-5.0
+          source: {{ include "app-of-apps.operatorSource" . }}
         adminUsername: {{ .Values.quay.adminUsername | quote }}
         adminPassword: {{ .Values.common.password | quote }}
         clusterSubdomain: {{ .Values.cluster.subdomain | quote }}

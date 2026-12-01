@@ -154,16 +154,6 @@ class ConvergenceTests(unittest.TestCase):
         self.assertIn('--request-timeout=15s', script)
         subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 
-    def test_quay_uses_live_catalog_stable_5(self):
-        app = next(d for d in render("app-of-apps") if d["metadata"]["name"] == "quay")
-        values = app["spec"]["source"]["helm"]["valuesObject"]["subscription"]
-        self.assertEqual(values["source"], "redhat-operators")
-        self.assertEqual(values["channel"], "stable-5.0")
-        sub = next(d for d in render("quay") if d["kind"] == "Subscription")
-        self.assertEqual(sub["spec"]["name"], "quay-operator")
-        self.assertEqual(sub["spec"]["source"], "redhat-operators")
-        self.assertEqual(sub["spec"]["channel"], "stable-5.0")
-
     def test_quay_declares_operator_defaults(self):
         registry = next(d for d in render("quay") if d["kind"] == "QuayRegistry")
         components = registry["spec"]["components"]

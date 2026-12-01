@@ -17,11 +17,9 @@ stringData:
     FEATURE_ANONYMOUS_ACCESS: false
 {{- if and .Values.clusterSubdomain .Values.adminPassword }}
     AUTHENTICATION_TYPE: OIDC
-    # Quay 5 builds the OIDC login service from a *_LOGIN_CONFIG block.
-    # The parent key can be any name other than GOOGLE or GITHUB.
+    # Quay 3.15 only builds an OIDC login service from a *_LOGIN_CONFIG block.
     # Flat OIDC_* keys leave oauth_login empty and the process exits with
     # "Unknown authentication type: OIDC", so the registry Route stays 503.
-    # RHBK 26 serves the realm at /realms/<name>/, without the /auth prefix.
     KEYCLOAK_LOGIN_CONFIG:
       CLIENT_ID: quay
       CLIENT_SECRET: {{ .Values.adminPassword | quote }}

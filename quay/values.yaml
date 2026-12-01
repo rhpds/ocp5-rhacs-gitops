@@ -1,7 +1,5 @@
 subscription:
-  # Red Hat Quay 5. The catalog channel is stable-5.0 (quay-operator.v5.0.0).
-  # The v4.22 snapshot does not publish it; app-of-apps uses the live catalog.
-  channel: stable-5.0
+  channel: stable-3.15
   installPlanApproval: Automatic
   name: quay-operator
   source: redhat-operators
