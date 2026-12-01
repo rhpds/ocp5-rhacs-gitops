@@ -3,12 +3,16 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 {{ include "app-of-apps.metadata" (dict "name" .Values.quay.name "namespace" .Values.argocd.namespace "syncWave" "0") }}
 spec:
-  # Quay operator fills component defaults that are not in the chart.
+  # The operator can fill resource and volume defaults that are not in
+  # the chart. RespectIgnoreDifferences is on, so a blanket ignore of
+  # overrides would also drop the Quay worker affinity in the chart.
   ignoreDifferences:
     - group: quay.redhat.com
       kind: QuayRegistry
       jqPathExpressions:
-        - .spec.components[]?.overrides
+        - .spec.components[]?.overrides.resources
+        - .spec.components[]?.overrides.volumeSize
+        - .spec.components[]?.overrides.env
   destination:
     namespace: {{ .Values.quay.namespace }}
     server: https://kubernetes.default.svc

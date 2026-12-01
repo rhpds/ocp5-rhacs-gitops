@@ -12,10 +12,11 @@ spec:
   components:
     - kind: postgres
       managed: true
+    # ACS does the image scanning in this lab. A managed Clair adds a
+    # 2Gi app, a 2Gi database, and a 50Gi volume while Quay is still
+    # starting.
     - kind: clair
-      managed: true
-      overrides:
-        replicas: 1
+      managed: false
     - kind: redis
       managed: true
     - kind: objectstorage
@@ -36,9 +37,22 @@ spec:
       managed: false
     # Explicit operator defaults keep the component list stable in Argo.
     # One replica. A second quay pod requested another 8Gi.
+    # The assisted control plane is untainted and also labeled worker, and
+    # it has the free memory for Quay's 2 CPU / 8Gi request. The operator
+    # startup probe allows 10 failures, 15s apart. On that node
+    # /health/instance stayed at 502, kubelet killed the container, and
+    # the API stayed down across eight restarts. Keep Quay on a node that
+    # is not the control plane.
     - kind: quay
       managed: true
       overrides:
         replicas: 1
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: node-role.kubernetes.io/control-plane
+                      operator: DoesNotExist
     - kind: clairpostgres
-      managed: true
+      managed: false
