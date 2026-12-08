@@ -5,13 +5,14 @@ gitops:
 argocd:
   namespace: openshift-gitops
 
-# OLM catalog snapshot — v5.0 index dropped several operators we depend on
+# OLM catalog snapshot. Stay on the 4.22 index: the v5.0 index still omits
+# rhtpa-operator and rhbk-operator. This tag includes ACS 5.0.1.
 catalogSource:
   enabled: true
   name: redhat-operators-v422
   namespace: openshift-marketplace
   image: quay.io/rhpds/olm_snapshot_redhat_catalog
-  tag: v4.22_2026_08_03
+  tag: v4.22_2026_12_07
 
 cluster:
   subdomain: ""
@@ -35,7 +36,7 @@ acsVirt:
   namespace: rhacs-virt
   password: "roadshow"
 
-# Advanced Cluster Management 5.0. The v4.22 catalog snapshot does not ship it.
+# Advanced Cluster Management 5.0, from the live catalog (v5.0.1).
 acm:
   enabled: true
   name: acm
