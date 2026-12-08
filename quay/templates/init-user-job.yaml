@@ -55,6 +55,10 @@ spec:
                 secretKeyRef:
                   name: quay-admin-password
                   key: email
+{{- if .Values.clusterSubdomain }}
+            - name: QUAY_PUBLIC
+              value: https://registry-quay-quay.{{ .Values.clusterSubdomain }}
+{{- end }}
           command:
             - /bin/bash
             - -c
@@ -112,9 +116,152 @@ spec:
                 code="$(curl --connect-timeout 5 --max-time 30 -sk -o /dev/null -w '%{http_code}' -u "${QUAY_USERNAME}:${QUAY_PASSWORD}" "${realm}?service=${service}" || true)"
                 [ "${code}" = "200" ]
               }
+              # Registry login stores the Keycloak username on the oidc service.
+              # The browser button uses service id keycloak and the token sub.
+              # Until those are linked, the console reports that the email is
+              # already associated with another Quay account.
+              associate_keycloak() {
+                if [ -z "${QUAY_PUBLIC:-}" ]; then
+                  echo "No public Quay URL; skipping Keycloak association"
+                  return 0
+                fi
+                python3 - << 'PY'
+              import json, os, re, ssl, http.cookiejar, urllib.parse, urllib.request
+
+              quay = os.environ["QUAY_PUBLIC"].rstrip("/")
+              user = os.environ["QUAY_USERNAME"]
+              password = os.environ["QUAY_PASSWORD"]
+              ctx = ssl._create_unverified_context()
+
+              def client():
+                  jar = http.cookiejar.CookieJar()
+                  return urllib.request.build_opener(
+                      urllib.request.HTTPSHandler(context=ctx),
+                      urllib.request.HTTPCookieProcessor(jar),
+                  )
+
+              def call(op, url, data=None, headers=None):
+                  h = {"User-Agent": "quay-init"}
+                  if headers:
+                      h.update(headers)
+                  body = data.encode() if isinstance(data, str) else data
+                  req = urllib.request.Request(url, data=body, headers=h)
+                  try:
+                      with op.open(req, timeout=40) as resp:
+                          return resp.status, resp.geturl(), resp.read(), dict(resp.headers)
+                  except urllib.error.HTTPError as exc:
+                      return exc.code, exc.geturl(), exc.read(), dict(exc.headers)
+
+              def csrf(op):
+                  code, _, raw, _ = call(op, quay + "/csrf_token")
+                  if code != 200:
+                      raise SystemExit("csrf HTTP %s" % code)
+                  return json.loads(raw)["csrf_token"]
+
+              def follow(op, start, form=None):
+                  headers = {"Content-Type": "application/x-www-form-urlencoded"} if form else None
+                  code, final, raw, hdr = call(op, start, form, headers)
+                  for _ in range(8):
+                      loc = hdr.get("Location") or hdr.get("location")
+                      if code not in (301, 302, 303, 307, 308) or not loc:
+                          break
+                      if loc.startswith("/"):
+                          parsed = urllib.parse.urlparse(final)
+                          loc = "%s://%s%s" % (parsed.scheme, parsed.netloc, loc)
+                      code, final, raw, hdr = call(op, loc)
+                  return code, raw
+
+              def keycloak_form(op, auth_url):
+                  _, _, raw, _ = call(op, auth_url)
+                  html = raw.decode("utf-8", "replace")
+                  match = re.search(r'action="([^"]+)"', html)
+                  if not match:
+                      raise SystemExit("Keycloak login form was missing")
+                  action = match.group(1).replace("&amp;", "&")
+                  form = urllib.parse.urlencode({
+                      "username": user,
+                      "password": password,
+                      "credentialId": "",
+                  })
+                  return follow(op, action, form)
+
+              def logged_in(op):
+                  code, _, raw, _ = call(op, quay + "/api/v1/user/")
+                  if code != 200:
+                      return False
+                  body = json.loads(raw)
+                  return body.get("username") == user and not body.get("anonymous", True)
+
+              def browser_login():
+                  op = client()
+                  token = csrf(op)
+                  code, _, raw, _ = call(
+                      op,
+                      quay + "/api/v1/externallogin/keycloak",
+                      json.dumps({"kind": "login"}),
+                      {
+                          "Content-Type": "application/json",
+                          "X-Requested-With": "XMLHttpRequest",
+                          "X-CSRF-Token": token,
+                      },
+                  )
+                  if code != 200:
+                      raise SystemExit("externallogin HTTP %s" % code)
+                  _, raw = keycloak_form(op, json.loads(raw)["auth_url"])
+                  if logged_in(op):
+                      return True
+                  text = raw.decode("utf-8", "replace")
+                  if "already associated" in text or "already attached" in text:
+                      return False
+                  raise SystemExit("Keycloak login failed")
+
+              def attach():
+                  op = client()
+                  token = csrf(op)
+                  code, _, raw, _ = call(
+                      op,
+                      quay + "/api/v1/signin",
+                      json.dumps({"username": user, "password": password}),
+                      {
+                          "Content-Type": "application/json",
+                          "X-Requested-With": "XMLHttpRequest",
+                          "X-CSRF-Token": token,
+                      },
+                  )
+                  if code != 200:
+                      raise SystemExit("signin HTTP %s %s" % (code, raw[:200]))
+                  token = csrf(op)
+                  code, _, raw, _ = call(
+                      op,
+                      quay + "/api/v1/externallogin/keycloak",
+                      json.dumps({"kind": "attach"}),
+                      {
+                          "Content-Type": "application/json",
+                          "X-Requested-With": "XMLHttpRequest",
+                          "X-CSRF-Token": token,
+                      },
+                  )
+                  if code != 200:
+                      raise SystemExit("attach URL HTTP %s" % code)
+                  _, raw = keycloak_form(op, json.loads(raw)["auth_url"])
+                  text = raw.decode("utf-8", "replace")
+                  if 'window.__error_info = {"error_message"' in text and "already attached" not in text:
+                      raise SystemExit("could not associate Keycloak with the Quay admin")
+
+              if browser_login():
+                  print("Keycloak login already works")
+              else:
+                  print("Associating Keycloak with the Quay admin user")
+                  attach()
+                  if not browser_login():
+                      raise SystemExit("Keycloak login still fails after association")
+                  print("Keycloak login works")
+              PY
+              }
               for i in $(seq 1 180); do
                 if registry_login "${QUAY_HOST}"; then
                   echo "Registry login succeeded"
+                  associate_keycloak
                   exit 0
                 fi
                 echo "Attempt ${i}/180: registry login is not ready"

@@ -20,7 +20,9 @@ stringData:
 {{- else }}
     FEATURE_USER_CREATION: false
 {{- end }}
-    FEATURE_ANONYMOUS_ACCESS: false
+    # Public workshop repositories must answer unauthenticated API reads.
+    # The lab visibility check and image pulls have no Quay token.
+    FEATURE_ANONYMOUS_ACCESS: true
 {{- if and .Values.clusterSubdomain .Values.adminPassword }}
     AUTHENTICATION_TYPE: OIDC
     # Quay 3.15 only builds an OIDC login service from a *_LOGIN_CONFIG block.
