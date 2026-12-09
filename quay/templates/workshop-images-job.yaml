@@ -67,7 +67,7 @@ metadata:
     argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   backoffLimit: 8
-  activeDeadlineSeconds: 2400
+  activeDeadlineSeconds: 4200
   template:
     spec:
       serviceAccountName: workshop-images
@@ -106,7 +106,7 @@ spec:
               USER_NAME="${QUAY_USER}"
               echo "Waiting for the Quay registry service..."
               REGISTRY=""
-              for _ in $(seq 1 60); do
+              for _ in $(seq 1 180); do
                 for candidate in \
                   "registry-quay-app.${QUAY_NS}.svc:8080" \
                   "registry-quay-app.${QUAY_NS}.svc:80" \

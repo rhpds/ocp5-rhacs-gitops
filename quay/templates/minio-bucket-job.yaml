@@ -41,7 +41,8 @@ spec:
             - |
               set -euo pipefail
               echo "Waiting for MinIO and creating bucket ${BUCKET}..."
-              python3 - <<'PY'
+              for attempt in $(seq 1 60); do
+              if python3 - <<'PY'
               import datetime, hashlib, hmac, os, urllib.error, urllib.request
               endpoint = os.environ["MINIO_ENDPOINT"].rstrip("/")
               access = os.environ["MINIO_ROOT_USER"]
@@ -91,4 +92,14 @@ spec:
                       print(f"Bucket {bucket} already exists")
                   else:
                       raise SystemExit(f"Create bucket failed: HTTP {exc.code} {body}")
+              except urllib.error.URLError as exc:
+                  raise SystemExit(f"MinIO not reachable: {exc}")
               PY
+              then
+                exit 0
+              fi
+              echo "MinIO not ready (attempt ${attempt}/60)"
+              sleep 10
+              done
+              echo "MinIO bucket was not created" >&2
+              exit 1
