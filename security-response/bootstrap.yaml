@@ -17,9 +17,10 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 rules:
+  # oc rollout status lists and watches the deployment. get alone is forbidden.
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    verbs: ["get"]
+    verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "watch"]
