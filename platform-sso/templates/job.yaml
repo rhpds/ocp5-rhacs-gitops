@@ -477,7 +477,10 @@ spec:
                       else:
                           lines.append(line)
                   text = "".join(lines)
-              text = text.replace("signInPage: guest", "signInPage: oidc", 1)
+              # Replace the setting line only. The first "signInPage: guest"
+              # in the chart is inside a comment, and replacing that leaves
+              # the real sign-in page on guest, which shows Guest and GitHub.
+              text = text.replace("\nsignInPage: guest\n", "\nsignInPage: oidc\n", 1)
               patch = {"data": {"app-config-rhdh.yaml": text}}
               subprocess.check_call([
                   "oc", "patch", "configmap", "app-config-rhdh", "-n", "rhdh",
