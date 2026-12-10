@@ -1,5 +1,2 @@
-vm:
-  name: rhel9-vm
-  image: quay.io/rhpds/ocp5-vm-primed:rhel9
-  user: cloud-user
-  password: "roadshow"
+# rhel9-vm is created by ocp5-rhacs-showroom setup/lab-environment.sh.
+# This chart only turns on the VSOCK feature gate so Sensor can scan that guest.

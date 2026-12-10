@@ -34,7 +34,6 @@ acsVirt:
   enabled: true
   name: rhacs-virt
   namespace: rhacs-virt
-  password: "roadshow"
 
 # Advanced Cluster Management 5.0, from the live catalog (v5.0.1).
 acm:

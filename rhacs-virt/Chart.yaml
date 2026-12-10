@@ -1,5 +1,5 @@
 apiVersion: v2
 name: rhacs-virt
-description: RHEL 9 VirtualMachine for ACS scanning demos
+description: Enable the KubeVirt VSOCK feature gate so Sensor can scan the lab guest
 type: application
 version: 0.1.0
