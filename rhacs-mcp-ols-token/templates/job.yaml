@@ -5,9 +5,13 @@ metadata:
   name: generate-acs-mcp-token
   namespace: {{ .Values.olsNamespace }}
   annotations:
-    argocd.argoproj.io/hook: Sync
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    # Regular Job, not a Sync hook. This Job waits for Central. A hook that
+    # is still running keeps the Application in operation Running, and the
+    # bootstrap waiter will not replace it.
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 2400
   template:
     spec:
       serviceAccountName: acs-mcp-ols-token
@@ -24,12 +28,22 @@ spec:
               TOKEN_NAME="ols-mcp-integration"
               SECRET_NAME="acs-mcp-api-token"
 
-              # Wait for Central to be ready
+              # Wait for Central to be ready. Bound the wait so a missing
+              # Central fails this Job instead of holding the sync open.
               echo "Waiting for ACS Central..."
-              until curl -sk https://central.${ACS_NS}.svc:443/v1/ping; do
+              central_ready=false
+              for _ in $(seq 1 180); do
+                if curl -sk --connect-timeout 5 --max-time 15 "https://central.${ACS_NS}.svc:443/v1/ping"; then
+                  central_ready=true
+                  break
+                fi
                 echo "Central not ready, retrying in 10s..."
                 sleep 10
               done
+              if [[ "${central_ready}" != true ]]; then
+                echo "Central did not answer /v1/ping" >&2
+                exit 1
+              fi
               echo ""
               echo "Central is ready"
 
