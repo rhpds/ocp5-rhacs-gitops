@@ -131,11 +131,11 @@ lightwellJava:
   enabled: true
   name: lightwell-java
 
-# ACME incident namespaces for the OpenShift Security Response track.
-# Disabled while payment-gateway cannot pull openshift/httpd from the
-# internal registry. The Showroom track is hidden to match.
+# ACME incident namespaces for the exercises embedded in the ACS modules.
+# The standalone Showroom track stays out of the site nav.
+# httpd-image-puller.yaml grants payment-gateway-1 image pull on openshift/httpd.
 securityResponse:
-  enabled: false
+  enabled: true
   name: security-response
 
 
