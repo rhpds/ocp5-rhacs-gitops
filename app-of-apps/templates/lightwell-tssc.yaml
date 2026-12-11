@@ -35,8 +35,7 @@ spec:
             installCentral: false
             installSecuredCluster: false
   ignoreDifferences:
-    - group: ""
-      kind: ConfigMap
+    - kind: ConfigMap
       name: report-00-check-demo
       jsonPointers:
         - /data
