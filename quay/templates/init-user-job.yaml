@@ -17,9 +17,12 @@ metadata:
     argocd.argoproj.io/sync-wave: "4"
     # Regular Job, not a Sync hook. A hook that never completes blocks the
     # Application, and a failed Job spec is immutable without Replace.
+    # Replace runs on every sync, so a failed attempt must not exit on the
+    # first Keycloak error or the retry deletes the next pod and the app
+    # stays Degraded.
     argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
-  backoffLimit: 1
+  backoffLimit: 5
   activeDeadlineSeconds: 2400
   template:
     spec:
@@ -259,14 +262,21 @@ spec:
               PY
               }
               for i in $(seq 1 180); do
-                if registry_login "${QUAY_HOST}"; then
-                  echo "Registry login succeeded"
-                  associate_keycloak
+                if ! registry_login "${QUAY_HOST}"; then
+                  echo "Attempt ${i}/180: registry login is not ready"
+                  sleep 10
+                  continue
+                fi
+                echo "Registry login succeeded"
+                # A failed association must not exit the script. set -e plus
+                # one SystemExit used to fail the Job, and the next sync
+                # replaced it before Keycloak login could finish.
+                if associate_keycloak; then
                   exit 0
                 fi
-                echo "Attempt ${i}/180: registry login is not ready"
+                echo "Attempt ${i}/180: Keycloak association is not ready"
                 sleep 10
               done
-              echo "Registry login never succeeded"
+              echo "Keycloak association never succeeded"
               exit 1
 {{- end }}

@@ -1,0 +1,136 @@
+# Pods that call public *.apps hostnames time out when the load balancer
+# does not hairpin. Answer that zone with the internal router address before
+# Quay and Gitea jobs run.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: apps-hairpin-dns
+  namespace: {{ .Values.argocd.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: apps-hairpin-dns
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+rules:
+  - apiGroups: ["config.openshift.io"]
+    resources: ["dnses"]
+    verbs: ["get"]
+  - apiGroups: ["operator.openshift.io"]
+    resources: ["dnses"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "create", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "create", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets", "deployments"]
+    verbs: ["get", "list", "create", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: apps-hairpin-dns
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: apps-hairpin-dns
+subjects:
+  - kind: ServiceAccount
+    name: apps-hairpin-dns
+    namespace: {{ .Values.argocd.namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: apps-hairpin-dns
+  namespace: {{ .Values.argocd.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      serviceAccountName: apps-hairpin-dns
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: configure
+          image: registry.redhat.io/openshift4/ose-cli-rhel9:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              python3 - "{{ .Values.argocd.namespace }}" << 'PY'
+              import json, subprocess, sys, time
+
+              ns = sys.argv[1]
+
+              def oc(*args, input=None):
+                  return subprocess.check_output(["oc", *args], input=input, text=True)
+
+              domain = oc("get", "dns.config", "cluster", "-o", "jsonpath={.spec.baseDomain}").strip()
+              router = oc("get", "svc", "router-internal-default", "-n", "openshift-ingress", "-o", "jsonpath={.spec.clusterIP}").strip()
+              images = oc("get", "ds", "dns-default", "-n", "openshift-dns", "-o", "jsonpath={range .spec.template.spec.containers[*]}{.name}={.image}{\"\\n\"}{end}")
+              image = next(line.split("=", 1)[1] for line in images.splitlines() if line.startswith("dns="))
+              zone = "apps." + domain
+              print("Mapping *.%s to router %s" % (zone, router))
+              corefile = "%s:5353 {\n    file /etc/coredns/apps.db %s\n    errors\n}\n" % (zone, zone)
+              db = "$ORIGIN %s.\n@ 60 IN SOA ns.%s. admin.%s. 1 7200 3600 1209600 30\n@ 60 IN NS ns.%s.\n* 30 IN A %s\n" % (zone, zone, zone, zone, router)
+              manifests = [
+                  {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "apps-hairpin-dns", "namespace": ns}, "data": {"Corefile": corefile, "apps.db": db}},
+                  {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "apps-hairpin-dns", "namespace": ns}, "spec": {
+                      "replicas": 1,
+                      "selector": {"matchLabels": {"app": "apps-hairpin-dns"}},
+                      "template": {"metadata": {"labels": {"app": "apps-hairpin-dns"}}, "spec": {"containers": [{
+                          "name": "dns", "image": image, "args": ["-conf", "/etc/coredns/Corefile"],
+                          "ports": [{"name": "dns-udp", "containerPort": 5353, "protocol": "UDP"}, {"name": "dns-tcp", "containerPort": 5353, "protocol": "TCP"}],
+                          "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}, "runAsNonRoot": True},
+                          "volumeMounts": [{"name": "config", "mountPath": "/etc/coredns"}],
+                      }], "volumes": [{"name": "config", "configMap": {"name": "apps-hairpin-dns"}}]}},
+                  }},
+                  {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "apps-hairpin-dns", "namespace": ns}, "spec": {
+                      "selector": {"app": "apps-hairpin-dns"},
+                      "ports": [
+                          {"name": "dns-udp", "port": 5353, "targetPort": 5353, "protocol": "UDP"},
+                          {"name": "dns-tcp", "port": 5353, "targetPort": 5353, "protocol": "TCP"},
+                      ],
+                  }},
+              ]
+              oc("apply", "-f", "-", input="".join(json.dumps(m) + "\n" for m in manifests))
+              subprocess.check_call(["oc", "rollout", "status", "deploy/apps-hairpin-dns", "-n", ns, "--timeout=180s"])
+              upstream = oc("get", "svc", "apps-hairpin-dns", "-n", ns, "-o", "jsonpath={.spec.clusterIP}").strip() + ":5353"
+              doc = json.loads(oc("get", "dns.operator", "default", "-o", "json"))
+              servers = [s for s in ((doc.get("spec") or {}).get("servers") or []) if s.get("name") != "apps-hairpin"]
+              servers.append({"name": "apps-hairpin", "zones": [zone], "forwardPlugin": {"policy": "Random", "upstreams": [upstream]}})
+              subprocess.check_call(["oc", "patch", "dns.operator", "default", "--type", "merge", "-p", json.dumps({"spec": {"servers": servers}})])
+              print("dns operator forwards", zone, "to", upstream)
+              import socket
+              deadline = time.time() + 60
+              name = "sso." + zone
+              while time.time() < deadline:
+                  try:
+                      addrs = {item[4][0] for item in socket.getaddrinfo(name, 443)}
+                  except socket.gaierror:
+                      addrs = set()
+                  if router in addrs:
+                      print(name, "resolves to", router)
+                      break
+                  time.sleep(3)
+              else:
+                  sys.exit("%s did not resolve to the router" % name)
+              PY
