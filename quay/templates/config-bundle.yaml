@@ -39,6 +39,9 @@ stringData:
         - email
       PREFERRED_USERNAME_CLAIM_NAME: preferred_username
       VERIFIED_EMAIL_CLAIM_NAME: email
+      # Quay 3.15 rejects the OIDC callback when this claim name is absent,
+      # even before any team sync is configured.
+      PREFERRED_GROUP_CLAIM_NAME: groups
     # Shows the username form in the UI. Registry login uses the Keycloak
     # password grant on the quay client, not this database form.
     FEATURE_DIRECT_LOGIN: true

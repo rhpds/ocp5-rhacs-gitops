@@ -141,6 +141,13 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: {{ .Values.components.rhtas.namespace }}
+  # The operator fills replicas, ingress, and TLS that are not in the chart.
+  ignoreDifferences:
+    - group: rhtas.redhat.com
+      kind: Securesign
+      name: trusted-artifact-signer
+      jqPathExpressions:
+        - .spec
   syncPolicy:
     automated:
       prune: true
@@ -149,6 +156,7 @@ spec:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
       - ServerSideApply=true
+      - RespectIgnoreDifferences=true
 {{- end }}
 
 {{- if .Values.components.rhtpa.enabled }}
@@ -350,20 +358,7 @@ spec:
       name: lab-cosign-pubkey
       jsonPointers:
         - /data
-    - kind: Namespace
-      jqPathExpressions:
-        - .metadata.labels["openshift-pipelines.tekton.dev/namespace-reconcile-version"]
-        - .metadata.labels["openshift-pipelines.tekton.dev/namespace-trusted-configmaps-version"]
-        - .metadata.labels["pod-security.kubernetes.io/audit"]
-        - .metadata.labels["pod-security.kubernetes.io/audit-version"]
-        - .metadata.labels["pod-security.kubernetes.io/warn"]
-        - .metadata.labels["pod-security.kubernetes.io/warn-version"]
-        - .metadata.labels["app.kubernetes.io/name"]
-        - .metadata.labels["app.kubernetes.io/instance"]
-        - .metadata.annotations["openshift.io/sa.scc.mcs"]
-        - .metadata.annotations["openshift.io/sa.scc.supplemental-groups"]
-        - .metadata.annotations["openshift.io/sa.scc.uid-range"]
-        - .metadata.annotations["security.openshift.io/MinimallySufficientPodSecurityStandard"]
+{{- include "root-app.openshiftNamespaceIgnore" . | nindent 4 }}
   syncPolicy:
     automated:
       prune: true
@@ -415,22 +410,7 @@ spec:
       name: build-egress
       jsonPointers:
         - /spec
-    - kind: Namespace
-      jqPathExpressions:
-        - .metadata.labels["kubernetes.io/metadata.name"]
-        - .metadata.labels["pod-security.kubernetes.io/enforce"]
-        - .metadata.labels["pod-security.kubernetes.io/enforce-version"]
-        - .metadata.labels["pod-security.kubernetes.io/audit"]
-        - .metadata.labels["pod-security.kubernetes.io/audit-version"]
-        - .metadata.labels["pod-security.kubernetes.io/warn"]
-        - .metadata.labels["pod-security.kubernetes.io/warn-version"]
-        - .metadata.labels["security.openshift.io/scc.podSecurityLabelSync"]
-        - .metadata.labels["openshift-pipelines.tekton.dev/namespace-reconcile-version"]
-        - .metadata.labels["openshift-pipelines.tekton.dev/namespace-trusted-configmaps-version"]
-        - .metadata.annotations["openshift.io/sa.scc.mcs"]
-        - .metadata.annotations["openshift.io/sa.scc.supplemental-groups"]
-        - .metadata.annotations["openshift.io/sa.scc.uid-range"]
-        - .metadata.annotations["security.openshift.io/MinimallySufficientPodSecurityStandard"]
+{{- include "root-app.openshiftNamespaceIgnore" . | nindent 4 }}
   syncPolicy:
     automated:
       prune: true
@@ -806,7 +786,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: {{ .Values.components.validateJobs.namespace }}
   # Learner edits report-* /data. Do not let Helm wipe quiz answers.
+  # The parent app also creates lw-poc-validate, so namespace ownership drifts.
   ignoreDifferences:
+{{- include "root-app.openshiftNamespaceIgnore" . | nindent 4 }}
 {{- range $name := tuple
   "report-01-hummingbird-verify"
   "report-02-hummingbird-mirror"
