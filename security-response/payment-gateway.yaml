@@ -75,6 +75,40 @@ subjects:
     name: default
     namespace: payment-gateway-1
 ---
+# The default ServiceAccount's pull secret is created after the namespace.
+# A pod created before that secret exists keeps failing the pull and never
+# receives the secret. Wait for it before creating the Deployment.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: payment-gateway-pull-secret
+  namespace: payment-gateway-1
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      serviceAccountName: incident-bootstrap
+      restartPolicy: Never
+      containers:
+        - name: wait
+          image: registry.redhat.io/openshift4/ose-cli-rhel9:latest
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              for _ in $(seq 1 30); do
+                secret="$(oc get sa default -n payment-gateway-1 -o jsonpath='{.imagePullSecrets[0].name}' 2>/dev/null || true)"
+                if [ -n "${secret}" ]; then
+                  echo "default service account pull secret ${secret} is ready"
+                  exit 0
+                fi
+                sleep 5
+              done
+              echo "default service account has no image pull secret" >&2
+              exit 1
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -83,7 +117,7 @@ metadata:
   labels:
     app: payment-gateway
   annotations:
-    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-wave: "3"
 spec:
   replicas: 1
   progressDeadlineSeconds: 1800
