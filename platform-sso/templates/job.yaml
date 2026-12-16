@@ -279,6 +279,7 @@ spec:
                   for scope in doc_scopes:
                       add_default_scope(clients[name]["id"], scope)
               ensure_groups_mapper(clients["rhacs"]["id"])
+              ensure_groups_mapper(clients["quay"]["id"])
               account = kc("GET", "/admin/realms/%s/clients/%s/service-account-user" % (realm, clients["cli"]["id"]))
               manager = next(role for role in chicken if role["name"] == "chicken-manager")
               assign_realm_roles(account["id"], [manager])

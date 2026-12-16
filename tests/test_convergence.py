@@ -303,6 +303,8 @@ class ConvergenceTests(unittest.TestCase):
             self.assertIn("--connect-timeout 5 --max-time 30", line)
         self.assertIn("non-database", init_script)
         self.assertIn("Waiting for Keycloak registry login", init_script)
+        self.assertIn("router-internal-default.openshift-ingress.svc", init_script)
+        self.assertIn("APPS_DOMAIN", init_script)
         self.assertNotIn('[ "${HTTP_CODE}" = "400" ] || [ "${HTTP_CODE}" = "409" ]', init_script)
         subprocess.run(["bash", "-n"], input=init_script, text=True, check=True)
         images = next(d for d in quay if d["kind"] == "Job" and d["metadata"]["name"] == "workshop-images")

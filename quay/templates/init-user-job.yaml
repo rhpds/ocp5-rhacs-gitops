@@ -61,6 +61,8 @@ spec:
 {{- if .Values.clusterSubdomain }}
             - name: QUAY_PUBLIC
               value: https://registry-quay-quay.{{ .Values.clusterSubdomain }}
+            - name: APPS_DOMAIN
+              value: {{ .Values.clusterSubdomain | quote }}
 {{- end }}
           command:
             - /bin/bash
@@ -107,6 +109,10 @@ spec:
 
               # OIDC refuses /api/v1/user/initialize. Registry basic auth creates
               # the Quay user through the Keycloak password grant instead.
+              # The association client calls the public Quay and SSO routes.
+              # Pods time out on the external apps address when the load
+              # balancer does not hairpin, so those names are pinned to the
+              # internal router below.
               echo "Quay is using OIDC. Waiting for Keycloak registry login."
               registry_login() {
                 local headers realm service code
@@ -129,12 +135,27 @@ spec:
                   return 0
                 fi
                 python3 - << 'PY'
-              import json, os, re, ssl, http.cookiejar, urllib.parse, urllib.request
+              import json, os, re, socket, ssl, http.cookiejar, urllib.parse, urllib.request
 
               quay = os.environ["QUAY_PUBLIC"].rstrip("/")
               user = os.environ["QUAY_USERNAME"]
               password = os.environ["QUAY_PASSWORD"]
               ctx = ssl._create_unverified_context()
+              _orig_getaddrinfo = socket.getaddrinfo
+
+              def _via_router(host, port, family=0, type=0, proto=0, flags=0):
+                  apps = os.environ.get("APPS_DOMAIN", "")
+                  if apps and isinstance(host, str) and (host == apps or host.endswith("." + apps)):
+                      try:
+                          return _orig_getaddrinfo(
+                              "router-internal-default.openshift-ingress.svc",
+                              port, family, type, proto, flags,
+                          )
+                      except socket.gaierror:
+                          pass
+                  return _orig_getaddrinfo(host, port, family, type, proto, flags)
+
+              socket.getaddrinfo = _via_router
 
               def client():
                   jar = http.cookiejar.CookieJar()
