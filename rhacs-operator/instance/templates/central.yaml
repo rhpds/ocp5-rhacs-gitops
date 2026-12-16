@@ -32,16 +32,27 @@ spec:
     # central.<ns>.svc, so the reencrypt route (needed to iframe ACS in
     # Showroom) returns 503. The router already presents a trusted cert to
     # the browser on reencrypt.
-    persistence:
-      persistentVolumeClaim:
-        claimName: stackrox-db
-    # The operator default requests 8Gi. This database sits under 1Gi, and
-    # that request was a large part of KubeMemoryOvercommit.
+    # spec.central.persistence is unused since 4.6. The database volume is
+    # spec.central.db.persistence. Defaults are 4 CPU / 8Gi / 100Gi, which
+    # leave central-db Pending on workshop workers, so /v1/ping never answers.
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: "2"
+        memory: 4Gi
     db:
+      persistence:
+        persistentVolumeClaim:
+          claimName: central-db
+          size: 10Gi
       resources:
         requests:
+          cpu: 250m
           memory: 2Gi
         limits:
+          cpu: "1"
           memory: 4Gi
 {{- if .Values.vmScanning.enabled }}
   customize:
@@ -55,11 +66,63 @@ spec:
 {{- end }}
   egress:
     connectivityPolicy: Online
+  # One replica is enough for the lab. The default of 3, plus Scanner V4,
+  # requests more CPU than a worker has left after Quay, ACM, and Keycloak.
   scanner:
     analyzer:
       scaling:
-        autoScaling: Enabled
-        maxReplicas: 5
-        minReplicas: 2
-        replicas: 3
+        autoScaling: Disabled
+        maxReplicas: 1
+        minReplicas: 1
+        replicas: 1
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1500Mi
+        limits:
+          cpu: "1"
+          memory: 3Gi
+    db:
+      resources:
+        requests:
+          cpu: 200m
+          memory: 512Mi
+        limits:
+          memory: 1Gi
     scannerComponent: Enabled
+  scannerV4:
+    scannerComponent: Enabled
+    indexer:
+      scaling:
+        autoScaling: Disabled
+        replicas: 1
+        minReplicas: 1
+        maxReplicas: 1
+      resources:
+        requests:
+          cpu: 500m
+          memory: 2Gi
+        limits:
+          cpu: "1"
+          memory: 4Gi
+    matcher:
+      scaling:
+        autoScaling: Disabled
+        replicas: 1
+        minReplicas: 1
+        maxReplicas: 1
+      resources:
+        requests:
+          cpu: 500m
+          memory: 2Gi
+        limits:
+          cpu: "1"
+          memory: 4Gi
+    db:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 2Gi
+        limits:
+          cpu: "1"
+          memory: 4Gi

@@ -9,6 +9,10 @@ metadata:
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
+  # A Sync hook that never exits stays operation Running, and the bootstrap
+  # waiter will not replace it. Fail this Job if Central is still down.
+  backoffLimit: 1
+  activeDeadlineSeconds: 1200
   template:
     spec:
       serviceAccountName: cluster-registration-secret-generator
@@ -21,12 +25,20 @@ spec:
             - |
               set -eo pipefail
               NAMESPACE="{{ .Release.Namespace }}"
-              # Wait for Central to be ready
               echo "Waiting for Central..."
-              until curl -sk https://central.${NAMESPACE}.svc:443/v1/ping; do
+              central_ready=false
+              for _ in $(seq 1 60); do
+                if curl -sk --connect-timeout 5 --max-time 15 "https://central.${NAMESPACE}.svc:443/v1/ping"; then
+                  central_ready=true
+                  break
+                fi
                 echo "Central not ready, retrying in 10s..."
                 sleep 10
               done
+              if [[ "${central_ready}" != true ]]; then
+                echo "Central did not answer /v1/ping" >&2
+                exit 1
+              fi
               echo "Central is ready"
 
               # Check if cluster-registration-secret already exists

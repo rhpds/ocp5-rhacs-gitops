@@ -17,8 +17,12 @@ catalogSource:
   image: quay.io/rhacs-eng/stackrox-operator-index:v5.0.0-rc.5-fast
   displayName: ACS Nightly Catalog
 
+# quay.io/rhacs-eng/release-* is private. An ImageDigestMirrorSet sends
+# registry.redhat.io ACS digests there first, and a 401 does not reliably
+# fall back, so Central stays ImagePullBackOff. Pull the released images
+# directly. The nightly catalog above is already disabled for the same reason.
 imageDigestMirrorSet:
-  enabled: true
+  enabled: false
   name: acs-nightly-mirror
 
 argocd:

@@ -7,8 +7,8 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
-  backoffLimit: 8
-  activeDeadlineSeconds: 600
+  backoffLimit: 2
+  activeDeadlineSeconds: 1800
   ttlSecondsAfterFinished: 86400
   template:
     spec:
@@ -59,6 +59,20 @@ spec:
                 --data-urlencode "password=${ADMIN_PASS}" \
                 | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
               export ADMIN_URL SSO_URL REALM ADMIN_TOKEN
+              echo "Waiting for ACS Central..."
+              central_ready=false
+              for _ in $(seq 1 60); do
+                if curl -fsSk --connect-timeout 5 --max-time 30 "https://central.rhacs-operator.svc:443/v1/ping"; then
+                  central_ready=true
+                  break
+                fi
+                echo "Central not ready, retrying in 10s..."
+                sleep 10
+              done
+              if [[ "${central_ready}" != true ]]; then
+                echo "Central did not answer /v1/ping" >&2
+                exit 1
+              fi
               python3 - << 'PY'
               import base64, json, os, shlex, ssl, subprocess, urllib.error, urllib.parse, urllib.request
 

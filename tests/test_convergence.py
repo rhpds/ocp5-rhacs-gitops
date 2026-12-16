@@ -88,7 +88,8 @@ class ConvergenceTests(unittest.TestCase):
         self.assertIn('"disable_offline_access_scope": "true"', script)
         self.assertNotIn("${SSO_URL}/", script)
         self.assertIn('--data-urlencode "password=${ADMIN_PASS}"', script)
-        self.assertEqual(job["spec"]["activeDeadlineSeconds"], 600)
+        self.assertIn("Central did not answer /v1/ping", script)
+        self.assertEqual(job["spec"]["activeDeadlineSeconds"], 1800)
         for line in script.splitlines():
             if "curl " in line:
                 self.assertIn("--connect-timeout 5 --max-time 30", line)
@@ -147,6 +148,27 @@ class ConvergenceTests(unittest.TestCase):
         reader = next(d for d in docs if d["kind"] == "ClusterRole")
         self.assertTrue(any(r["resources"] == ["kubevirts"] and r["verbs"] == ["get"]
                             for r in reader["rules"]))
+        subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+
+    def test_central_can_schedule_and_registration_is_bounded(self):
+        operator = render("rhacs-operator/operator")
+        self.assertFalse(any(doc["kind"] == "ImageDigestMirrorSet" for doc in operator))
+        central = next(doc for doc in render("rhacs-operator/instance")
+                       if doc["kind"] == "Central")
+        db = central["spec"]["central"]["db"]
+        self.assertEqual(db["persistence"]["persistentVolumeClaim"]["claimName"], "central-db")
+        self.assertEqual(db["resources"]["requests"]["cpu"], "250m")
+        self.assertNotIn("persistence", central["spec"]["central"])
+        self.assertEqual(central["spec"]["scanner"]["analyzer"]["scaling"]["replicas"], 1)
+        self.assertEqual(central["spec"]["scannerV4"]["scannerComponent"], "Enabled")
+        job = next(doc for doc in render("rhacs-operator/instance")
+                   if doc["kind"] == "Job"
+                   and doc["metadata"]["name"] == "cluster-registration-secret-generator")
+        self.assertEqual(job["spec"]["activeDeadlineSeconds"], 1200)
+        script = job["spec"]["template"]["spec"]["containers"][0]["args"][0]
+        self.assertNotIn("until curl", script)
+        self.assertIn("Central did not answer /v1/ping", script)
+        self.assertIn("--connect-timeout 5 --max-time 15", script)
         subprocess.run(["bash", "-n"], input=script, text=True, check=True)
 
     def test_ca_copy_reconciles_after_failed_runs(self):

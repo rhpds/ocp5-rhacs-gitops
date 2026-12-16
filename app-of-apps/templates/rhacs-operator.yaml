@@ -29,8 +29,8 @@ spec:
       jsonPointers:
         - /spec/central/hostAliases
         - /spec/scanner/analyzer/hostAliases
-        # The workshop job adds indexer hostAliases. The ACS operator then
-        # fills the rest of scannerV4, which is not declared in git.
-        - /spec/scannerV4
+        # The workshop job adds the Quay route alias after sync. Keep that
+        # edit; replicas and resources stay owned by git.
+        - /spec/scannerV4/indexer/hostAliases
 {{ include "app-of-apps.syncPolicy" . | indent 2 }}
 {{- end }}
